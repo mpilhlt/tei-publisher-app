@@ -70,13 +70,20 @@
   # isn't deployed" (404) from "the redirect target is broken" (404 on index.html) or a
   # module that fails to compile (500). -m 60 because the first request after startup
   # compiles a lot of XQuery and can legitimately take a while.
-  result=$(curl -s -L -m 60 -o /dev/null -w "%{http_code} %{url_effective}" http://127.0.0.1:8080/exist/apps/tei-publisher/)
-  status="${result%% *}"
-  if [ "$status" -ne 200 ]; then
-    echo "# curl: $result"
-    curl -s -m 60 -i http://127.0.0.1:8080/exist/apps/tei-publisher/ | head -40 | sed 's/^/# /'
-  fi
-  [ "$status" -eq 200 ]
+  #
+  # Retried with a bounded wait: the container reports ready (JVM up, Jetty serving) before
+  # the app's own modules have finished compiling, so a single request issued right after
+  # start-up occasionally sees a 404/500 that is gone a second later. That was the one racy
+  # check in this file - it went red on containers where the very next request answered 200.
+  for _ in $(seq 1 30); do
+    result=$(curl -s -L -m 60 -o /dev/null -w "%{http_code} %{url_effective}" http://127.0.0.1:8080/exist/apps/tei-publisher/)
+    status="${result%% *}"
+    [ "$status" -eq 200 ] && return 0
+    sleep 2
+  done
+  echo "# curl: $result (last of 30 attempts, 2s apart)"
+  curl -s -m 60 -i http://127.0.0.1:8080/exist/apps/tei-publisher/ | head -40 | sed 's/^/# /'
+  return 1
 }
 
 @test "logs are error free" {
