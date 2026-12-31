@@ -817,40 +817,46 @@
           </variablelist>Leaving <option>fields</option> unset reproduces the previous, single-id
           behaviour exactly, so existing configurations keep working unchanged.</para>
         <caution>
-          <para>Moving the id to a target other than the reference/key attribute — as the
-                <literal>ref=id</literal> examples above do — needs one more piece of
-            configuration to work cleanly. The editor's click-to-view popup (a separate mechanism
-            from the edit form, unaware of any particular <option>fields</option> mapping) has to
-            be told which attribute now holds the id for that annotation type, via a
-                <option>keyMap</option> entry in this app's own <filename>config.json</filename>:</para>
+          <para>Whichever attribute ends up holding the id, <emphasis>one</emphasis> setting in
+            the app's own <filename>config.json</filename> has to say so — otherwise the editor's
+            form, its click-to-view popup and the server's occurrence search cannot agree on which
+            attribute to read and write, and entities show up as
+              <emphasis>"Entity not found"</emphasis>. That setting is
+                <option>features.annotate.configs.&lt;doctype&gt;.key</option>:</para>
           <programlisting language="json" xml:space="preserve"><![CDATA[{
     "features": {
         "annotate": {
             "configs": {
                 "tei": {
-                    "key": "key",
-                    "keyMap": {
-                        "person": "ref",
-                        "organization": "ref",
-                        "place": "ref",
-                        "work": "ref"
-                    }
+                    "key": "ref"
                 }
             }
         }
     }
 }]]></programlisting>
-          <para>Only the types you actually reconfigure with a non-default <option>fields</option>
-            need an entry here — a type left on the implicit default (the id going straight into
-            the reference/key attribute, as if <option>fields</option> were unset) keeps working
-            with no <option>keyMap</option> entry at all. As a safety net, the popup also falls
-            back to the plain <literal>@key</literal> attribute for any annotation where its
-            configured id attribute is missing — so an entity tagged before a
-                <option>fields</option>/<option>keyMap</option> change, or one created against a
-            type you haven't reconfigured yet, still shows its real details rather than
-                <emphasis>"Entity not found"</emphasis>. Still, set <option>keyMap</option>
-            explicitly for any reconfigured type: it is the documented, guaranteed behaviour,
-            rather than relying on that fallback.</para>
+          <para><option>key</option> names the attribute holding the entity's <emphasis>id</emphasis>.
+            Its default is <literal>key</literal> — the id goes into <literal>@key</literal> and
+            nothing else is written, exactly as TEI Publisher has always done it. Setting it to
+              <literal>ref</literal> instead selects the id+label convention this documentation
+            uses: the id goes into <literal>@ref</literal> and the human-readable label into
+              <literal>@key</literal>. That second attribute is <emphasis>derived</emphasis> from
+            the first and needs no setting of its own (<option>key = "key"</option> means there is
+            no label attribute; an explicit <option>label</option> overrides the derivation if you
+            want an unusual pair, e.g. <literal>@corresp</literal> for ids). The connector's
+              <option>fields</option> mapping is derived from the same pair, so the three cannot
+            drift apart. Setting <option>key</option> once configures the form, the popup, the
+            occurrence search and the server side together.</para>
+          <para>Documents are <emphasis>read</emphasis> leniently, though: with the id in
+              <literal>@ref</literal> but no match to be found there, the editor falls back to
+              <literal>@key</literal>, and vice versa. A document from another project, another
+            collection, or from before this setting existed therefore still resolves its entities
+            and stays editable. Editing such a document keeps it as it is: the id is written back
+            to the attribute it already lives in, and every attribute the editor does not map is
+            preserved — nothing is silently migrated from one convention to the other.</para>
+          <para>Should you need <emphasis>different</emphasis> attributes per annotation type, the
+            component still accepts a <option>keyMap</option> object mapping type names to
+            attribute names, which overrides <option>key</option> for those types. The default
+            configuration does not use it: one setting covers every type.</para>
         </caution>
         <figure>
             <title>Clicking an already-tagged person entity: the popup shows the entity's real
