@@ -35,8 +35,18 @@
 }
 
 @test "application responds" {
-  result=$(curl -sL -o /dev/null -w "%{http_code}" http://127.0.0.1:8080/exist/apps/tei-publisher/)
-  [ "$result" -eq 200 ]
+  # -L follows the app's redirect to index.html, so the effective URL is reported as well:
+  # without it a failure says only "status != 200", which does not distinguish "the app
+  # isn't deployed" (404) from "the redirect target is broken" (404 on index.html) or a
+  # module that fails to compile (500). -m 60 because the first request after startup
+  # compiles a lot of XQuery and can legitimately take a while.
+  result=$(curl -s -L -m 60 -o /dev/null -w "%{http_code} %{url_effective}" http://127.0.0.1:8080/exist/apps/tei-publisher/)
+  status="${result%% *}"
+  if [ "$status" -ne 200 ]; then
+    echo "# curl: $result"
+    curl -s -m 60 -i http://127.0.0.1:8080/exist/apps/tei-publisher/ | head -40 | sed 's/^/# /'
+  fi
+  [ "$status" -eq 200 ]
 }
 
 @test "logs are error free" {
