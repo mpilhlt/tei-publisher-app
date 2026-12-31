@@ -94,10 +94,15 @@ jobs:
             -t ${{ github.repository }}-ci:${{ matrix.exist-version }} \
             .
 
+      # No --health-* flags: they only configure a check, they cannot create one, and the
+      # duncdrum/existdb images this builds on declare no HEALTHCHECK - so they did nothing
+      # except make "container reports healthy to docker" look like it was asserting
+      # something. The smoke test now asks docker for the state and only requires "healthy"
+      # when the image declares a check.
       - name: Start exist-ci containers
         run: |
             docker run -dit -p 8080:8080 \
-              --name exist --rm --health-interval=1s --health-start-period=2s \
+              --name exist --rm \
               ${{ github.repository }}-ci:${{ matrix.exist-version }}
  
 
@@ -114,9 +119,11 @@ jobs:
       - name: Run smoke test
         run: bats --tap test/*.bats
 
+      # Diagnostic only: it must not add a second red step of its own, so a log without
+      # ERROR lines is reported rather than turned into an exit code 1 (grep's).
       - name: debug logs
         if: failure()
-        run: docker logs exist | grep 'ERROR'
+        run: docker logs exist 2>&1 | grep 'ERROR' || echo 'no ERROR lines in the container log'
 
       - name: Copy logs on failure
         if: failure()

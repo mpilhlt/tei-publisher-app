@@ -15,8 +15,38 @@
 }
 
 @test "container reports healthy to docker" {
-  result=$(docker ps | grep -c 'healthy')
-  [ "$result" -eq 1 ]
+  # `docker ps | grep -c healthy` used to be the whole check, and it is not a property of
+  # this setup: the images used here (duncdrum/existdb:*) declare no HEALTHCHECK, and the
+  # run flags in the workflow only configure a check - they cannot create one. So the test
+  # passed or failed depending on whether some *other* container happened to be healthy at
+  # that instant, and it went red on 6.4.0 in a run where the app then answered 200.
+  # Ask docker for this container's state instead: always require it to be running, and
+  # require "healthy" (with a bounded wait, since the first probes run while eXist is still
+  # starting) only when the image actually declares a health check.
+  run docker inspect --format '{{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{else}}no-healthcheck{{end}}' exist
+  echo "# inspect: $output"
+  [ "$status" -eq 0 ]
+  [ "${output#* }" != "" ]
+  case "$output" in
+    "running no-healthcheck")
+      # Nothing to wait for; tests 2, 4 and 6 cover "it is actually up and serving".
+      ;;
+    "running healthy")
+      ;;
+    "running "*)
+      for _ in $(seq 1 60); do
+        sleep 1
+        state=$(docker inspect --format '{{.State.Health.Status}}' exist)
+        [ "$state" = "healthy" ] && return 0
+      done
+      echo "# health never turned healthy:"
+      docker inspect --format '{{json .State.Health}}' exist | sed 's/^/# /'
+      return 1
+      ;;
+    *)
+      return 1
+      ;;
+  esac
 }
 
 @test "logs show clean start" {
